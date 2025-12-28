@@ -1,0 +1,74 @@
+# docker-compose.yml
+services:
+  # Сервис продуктов
+  products-service:
+    build:
+      context: ./products
+      dockerfile: Dockerfile
+    container_name: products-service
+    ports:
+      - "8081:8081"
+    environment:
+      - SERVICE_NAME=products-service
+      - PORT=8081
+    networks:
+      - microservices-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # Сервис заказов
+  orders-service:
+    build:
+      context: ./orders
+      dockerfile: Dockerfile
+    container_name: orders-service
+    ports:
+      - "8082:8082"
+    environment:
+      - SERVICE_NAME=orders-service
+      - PORT=8082
+      - PRODUCTS_SERVICE_URL=http://products-service:8081
+    networks:
+      - microservices-network
+    depends_on:
+      products-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+  # API Gateway
+  api-gateway:
+    build:
+      context: ./gateway
+      dockerfile: Dockerfile
+    container_name: api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVICE_NAME=api-gateway
+      - PORT=8080
+      - PRODUCTS_SERVICE_URL=http://products-service:8081
+      - ORDERS_SERVICE_URL=http://orders-service:8082
+    networks:
+      - microservices-network
+    depends_on:
+      - products-service
+      - orders-service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    restart: unless-stopped
+
+networks:
+  microservices-network:
+    driver: bridge
